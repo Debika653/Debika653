@@ -19,7 +19,7 @@ jobs:
   render:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch yearly contributions and render animated gardens
         env:
           GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
@@ -210,6 +210,21 @@ jobs:
               add('</g></svg>')
               return '\n'.join(parts)
 
+          def sanitize_token(raw_token):
+              """Normalize and validate an auth token without ever exposing its value."""
+              t = (raw_token or "").strip().strip('"').strip("'").strip()
+              t = re.sub(r"^(?:bearer|token)\s+", "", t, flags=re.IGNORECASE).strip()
+              # Repair accidental line wraps or spaces introduced when copying a secret.
+              t = "".join(t.split())
+              if not t:
+                  raise RuntimeError("GH_TOKEN is empty; check GH_PAT repository secret.")
+              if not re.fullmatch(r"[\x21-\x7e]+", t):
+                  raise RuntimeError(
+                      "GH_TOKEN contains invalid non-ASCII or control characters; "
+                      "please replace the GH_PAT repository secret with a clean ASCII token."
+                  )
+              return t
+
           def fetch_year(token, login, year):
               query = """
               query($login: String!, $from: DateTime!, $to: DateTime!) {
@@ -249,9 +264,13 @@ jobs:
                       break
                   except urllib.error.HTTPError as exc:
                       body = exc.read().decode("utf-8", "ignore")
-                      last_err = f"HTTP {exc.code}: {body[:300]}"
-                      if exc.code in (401, 403, 404):
-                          raise RuntimeError(f"GitHub API error for {year}: {last_err}")
+                      if exc.code == 401:
+                          raise RuntimeError(f"Authentication failed for {year} (HTTP 401): verify GH_PAT is valid and not expired.")
+                      if exc.code == 403:
+                          raise RuntimeError(f"Permission or rate-limit error for {year} (HTTP 403): {body[:200]}")
+                      if exc.code == 404:
+                          raise RuntimeError(f"Not found error for {year} (HTTP 404): {body[:200]}")
+                      last_err = f"HTTP {exc.code}: {body[:200]}"
                       if attempt < 2:
                           time.sleep(2 ** (attempt + 1))
                   except (urllib.error.URLError, TimeoutError) as exc:
@@ -321,8 +340,8 @@ jobs:
                   readme_path.write_text(updated, encoding="utf-8")
 
           def main():
-              token = os.environ["GH_TOKEN"].strip()
-              login = os.environ["PROFILE_LOGIN"]
+              token = sanitize_token(os.environ.get("GH_TOKEN", ""))
+              login = os.environ["PROFILE_LOGIN"].strip()
               today = datetime.now(IST).date()
               current_year = today.year
               years = list(range(START_YEAR, current_year + 1))
