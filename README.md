@@ -40,14 +40,14 @@ A full-stack web application for browsing and discovering property listings.<br>
 
 ## Contribution garden
 
-<a href="https://github.com/Debika653?tab=overview"><img src="./contribution-garden.svg" width="100%" alt="Contribution garden: GitHub contribution activity by month and by day, updated by a scheduled workflow."></a>
+<a href="https://github.com/Debika653?tab=overview"><img src="./contribution-garden.svg?v=87bcddb8" width="100%" alt="Contribution garden: GitHub contribution activity by month and by day, updated by a scheduled workflow."></a>
 
 <!-- CONTRIBUTION_YEARS_START -->
 <p align="center"><sub>Calendar Year: <b>2027 (Current)</b> · <a href="./contribution-garden-2026.svg">2026</a></sub></p>
 <details>
 <summary>📅 2026 Contribution Garden (Archive)</summary>
 
-<p align="center"><a href="https://github.com/Debika653?tab=overview&amp;from=2026-01-01&amp;to=2026-12-31"><img src="./contribution-garden-2026.svg" width="100%" alt="2026 Contribution garden"></a></p>
+<p align="center"><a href="https://github.com/Debika653?tab=overview&amp;from=2026-01-01&amp;to=2026-12-31"><img src="./contribution-garden-2026.svg?v=8c259579" width="100%" alt="2026 Contribution garden"></a></p>
 
 </details>
 <!-- CONTRIBUTION_YEARS_END -->
