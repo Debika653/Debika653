@@ -3,7 +3,7 @@ name: Update contribution garden
 on:
   workflow_dispatch:
   schedule:
-    - cron: '23 3 * * *'
+    - cron: '17 * * * *'
   push:
     paths:
       - '.github/workflows/update-activity.yml'
@@ -22,21 +22,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch yearly contributions and render animated gardens
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
           PROFILE_LOGIN: Debika653
         shell: bash
         run: |
           python3 - <<'PY'
-          from collections import defaultdict
-          from datetime import datetime, date, timedelta, timezone
+          from datetime import datetime, date, timedelta
           from html import escape
           from pathlib import Path
+          from zoneinfo import ZoneInfo
+          import hashlib
           import json
           import os
           import re
+          import time
+          import urllib.error
           import urllib.request
 
           START_YEAR = 2026
+          IST = ZoneInfo("Asia/Kolkata")
 
           def render_year(days, year, today):
               """Render an animated SVG Contribution Garden for a full calendar year."""
@@ -64,7 +68,7 @@ jobs:
 
               is_current = (year == today.year)
               subtitle = (
-                  f"01 Jan {year} – {today:%d %b %Y}  •  Current year (auto-updated daily)"
+                  f"01 Jan {year} – {today:%d %b %Y}  •  Current year (auto-updated hourly)"
                   if is_current
                   else f"01 Jan {year} – 31 Dec {year}  •  Archived calendar year"
               )
@@ -221,20 +225,33 @@ jobs:
               """
               variables = {
                   "login": login,
-                  "from": f"{year}-01-01T00:00:00Z",
-                  "to": f"{year}-12-31T23:59:59Z",
+                  "from": f"{year}-01-01T00:00:00+05:30",
+                  "to": f"{year}-12-31T23:59:59+05:30",
               }
-              req = urllib.request.Request(
-                  "https://api.github.com/graphql",
-                  data=json.dumps({"query": query, "variables": variables}).encode(),
-                  headers={
-                      "Authorization": f"Bearer {token}",
-                      "Content-Type": "application/json",
-                      "User-Agent": "Emerald-Atlas-GitHub-Profile",
-                  },
-              )
-              with urllib.request.urlopen(req, timeout=45) as res:
-                  result = json.load(res)
+              payload = json.dumps({"query": query, "variables": variables}).encode()
+              headers = {
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+                  "User-Agent": "Emerald-Atlas-GitHub-Profile",
+              }
+              result = None
+              last_err = None
+              for attempt in range(3):
+                  req = urllib.request.Request(
+                      "https://api.github.com/graphql",
+                      data=payload,
+                      headers=headers,
+                  )
+                  try:
+                      with urllib.request.urlopen(req, timeout=45) as res:
+                          result = json.load(res)
+                      break
+                  except (urllib.error.URLError, TimeoutError) as exc:
+                      last_err = exc
+                      if attempt < 2:
+                          time.sleep(2 ** (attempt + 1))
+              if result is None:
+                  raise RuntimeError(f"Network error for {year}: {last_err}")
               if result.get("errors") or not result.get("data", {}).get("user"):
                   raise RuntimeError(f"GraphQL error for {year}: {result.get('errors')}")
               weeks = result["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
@@ -244,44 +261,61 @@ jobs:
                   for day in week["contributionDays"]
               }
 
+          def file_hash(path):
+              if not path.exists():
+                  return ""
+              return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
           def update_readme_years(years, current_year):
               readme_path = Path("README.md")
               if not readme_path.exists():
                   return
               content = readme_path.read_text(encoding="utf-8")
+              updated = content
+
+              # Bust GitHub camo image cache only when the SVG content hash changes.
+              current_hash = file_hash(Path("contribution-garden.svg"))
+              if current_hash:
+                  updated = re.sub(
+                      r'src="\./contribution-garden\.svg(?:\?v=[0-9a-f]+)?"',
+                      f'src="./contribution-garden.svg?v={current_hash}"',
+                      updated,
+                  )
+
               marker_re = re.compile(
                   r"<!-- CONTRIBUTION_YEARS_START -->.*?<!-- CONTRIBUTION_YEARS_END -->",
                   re.DOTALL,
               )
-              if not marker_re.search(content):
-                  return
+              if marker_re.search(updated):
+                  prev_years = sorted([y for y in years if y < current_year], reverse=True)
+                  nav_links = [f"<b>{current_year} (Current)</b>"] + [
+                      f'<a href="./contribution-garden-{y}.svg">{y}</a>' for y in prev_years
+                  ]
+                  lines = [
+                      "<!-- CONTRIBUTION_YEARS_START -->",
+                      f'<p align="center"><sub>Calendar Year: {" · ".join(nav_links)}</sub></p>',
+                  ]
+                  for y in prev_years:
+                      y_hash = file_hash(Path(f"contribution-garden-{y}.svg"))
+                      src_url = f"./contribution-garden-{y}.svg" + (f"?v={y_hash}" if y_hash else "")
+                      lines.extend([
+                          "<details>",
+                          f"<summary>📅 {y} Contribution Garden (Archive)</summary>",
+                          "",
+                          f'<p align="center"><a href="https://github.com/Debika653?tab=overview&amp;from={y}-01-01&amp;to={y}-12-31"><img src="{src_url}" width="100%" alt="{y} Contribution garden"></a></p>',
+                          "",
+                          "</details>",
+                      ])
+                  lines.append("<!-- CONTRIBUTION_YEARS_END -->")
+                  updated = marker_re.sub("\n".join(lines), updated)
 
-              prev_years = sorted([y for y in years if y < current_year], reverse=True)
-              nav_links = [f"<b>{current_year} (Current)</b>"] + [
-                  f'<a href="./contribution-garden-{y}.svg">{y}</a>' for y in prev_years
-              ]
-              lines = [
-                  "<!-- CONTRIBUTION_YEARS_START -->",
-                  f'<p align="center"><sub>Calendar Year: {" · ".join(nav_links)}</sub></p>',
-              ]
-              for y in prev_years:
-                  lines.extend([
-                      "<details>",
-                      f"<summary>📅 {y} Contribution Garden (Archive)</summary>",
-                      "",
-                      f'<p align="center"><a href="https://github.com/Debika653?tab=overview&amp;from={y}-01-01&amp;to={y}-12-31"><img src="./contribution-garden-{y}.svg" width="100%" alt="{y} Contribution garden"></a></p>',
-                      "",
-                      "</details>",
-                  ])
-              lines.append("<!-- CONTRIBUTION_YEARS_END -->")
-              updated = marker_re.sub("\n".join(lines), content)
               if updated != content:
                   readme_path.write_text(updated, encoding="utf-8")
 
           def main():
               token = os.environ["GH_TOKEN"]
               login = os.environ["PROFILE_LOGIN"]
-              today = datetime.now(timezone.utc).date()
+              today = datetime.now(IST).date()
               current_year = today.year
               years = list(range(START_YEAR, current_year + 1))
 
@@ -309,6 +343,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add contribution-garden*.svg README.md
           if ! git diff --cached --quiet; then
-            git commit -m "Refresh contribution garden"
+            git commit -m "Refresh contribution garden [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push
+          else
+            echo "No changes to contribution garden; skipping commit."
           fi
