@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 52" role="img" aria-labelledby="title desc">
+  <title id="title">Debika Goswami — Emerald Atlas animated status bar</title>
+  <desc id="desc">Animated typing tagline and subtle emerald-gold gradient shimmer.</desc>
+  <defs>
+    <linearGradient id="barBg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0B1514"/>
+      <stop offset="50%" stop-color="#132D26"/>
+      <stop offset="100%" stop-color="#0B1514"/>
+    </linearGradient>
+    <linearGradient id="shimmer" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16352D" stop-opacity="0"/>
+      <stop offset="35%" stop-color="#326B57" stop-opacity="0.8"/>
+      <stop offset="50%" stop-color="#E5B56F" stop-opacity="0.95"/>
+      <stop offset="65%" stop-color="#9CE0BD" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#16352D" stop-opacity="0"/>
+      <animateTransform attributeName="gradientTransform" type="translate" from="-1 0" to="1 0" dur="5s" repeatCount="indefinite"/>
+    </linearGradient>
+    <clipPath id="typingClip">
+      <rect x="44" y="10" width="0" height="32">
+        <animate attributeName="width" from="0" to="760" dur="2.8s" begin="0.2s" fill="freeze" calcMode="spline" keySplines="0.25 0.1 0.25 1"/>
+      </rect>
+    </clipPath>
+  </defs>
+
+  <rect width="1000" height="52" rx="12" fill="url(#barBg)" stroke="#326B57" stroke-width="1"/>
+  <rect x="2" y="1" width="996" height="2" rx="1" fill="url(#shimmer)"/>
+
+  <circle cx="24" cy="26" r="4.5" fill="#9CE0BD">
+    <animate attributeName="opacity" values="0.45;1;0.45" dur="2.6s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="24" cy="26" r="8" fill="none" stroke="#9CE0BD" stroke-width="1" opacity="0.4">
+    <animate attributeName="r" values="4.5;10;4.5" dur="2.6s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.5;0;0.5" dur="2.6s" repeatCount="indefinite"/>
+  </circle>
+
+  <g clip-path="url(#typingClip)" font-family="'Segoe UI', Arial, sans-serif">
+    <text x="44" y="31" font-size="15.5" font-weight="600" fill="#E9E7D9" letter-spacing="0.4">
+      BCA Student  <tspan fill="#E5B56F">•</tspan>  Learning Java Full Stack Development  <tspan fill="#E5B56F">•</tspan>  Building Web Solutions
+    </text>
+  </g>
+
+  <rect x="44" y="17" width="2.5" height="18" rx="1" fill="#E5B56F">
+    <animate attributeName="x" from="44" to="742" dur="2.8s" begin="0.2s" fill="freeze" calcMode="spline" keySplines="0.25 0.1 0.25 1"/>
+    <animate attributeName="opacity" values="1;0;1" dur="0.9s" repeatCount="indefinite"/>
+  </rect>
+
+  <text x="976" y="30" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600" fill="#9CE0BD" text-anchor="end" letter-spacing="1.5" opacity="0.85">
+    EMERALD ATLAS
+  </text>
+</svg>

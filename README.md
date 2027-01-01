@@ -2,6 +2,7 @@
 
 <p align="center">
   <img src="./emerald-banner.png" width="100%" alt="Debika Goswami — BCA Student, Learning Java Full Stack Development">
+  <img src="./emerald-banner-accent.svg" width="100%" alt="Animated Emerald Atlas status bar">
 </p>
 
 ## Featured projects
@@ -34,20 +35,22 @@ A full-stack web application for browsing and discovering property listings.<br>
 ## Tech stack
 
 <p align="center">
-  <img src="https://skillicons.dev/icons?i=java,js,react,html,css,nodejs,mysql&theme=dark&perline=7" alt="Java, JavaScript, React, HTML5, CSS3, Node.js, MySQL">
-  <br>
-  <sub>Java · JavaScript · React · HTML5 · CSS3 · Node.js · MySQL</sub>
-</p>
-
-<p align="center">
-  <img src="https://skillicons.dev/icons?i=git,github,vscode,vite,vercel&theme=dark&perline=5" alt="Git, GitHub, VS Code, Vite, Vercel">
-  <br>
-  <sub>Git · GitHub · VS Code · Vite · Vercel</sub>
+  <img src="./tech-stack.svg" width="100%" alt="Tech Stack organized by Languages, Frontend, Backend, Database, Development Tools, and Deployment Tools">
 </p>
 
 ## Contribution garden
 
 <a href="https://github.com/Debika653?tab=overview"><img src="./contribution-garden.svg" width="100%" alt="Contribution garden: GitHub contribution activity by month and by day, updated by a scheduled workflow."></a>
+
+<!-- CONTRIBUTION_YEARS_START -->
+<p align="center"><sub>Calendar Year: <b>2027 (Current)</b> · <a href="./contribution-garden-2026.svg">2026</a></sub></p>
+<details>
+<summary>📅 2026 Contribution Garden (Archive)</summary>
+
+<p align="center"><a href="https://github.com/Debika653?tab=overview&amp;from=2026-01-01&amp;to=2026-12-31"><img src="./contribution-garden-2026.svg" width="100%" alt="2026 Contribution garden"></a></p>
+
+</details>
+<!-- CONTRIBUTION_YEARS_END -->
 
 ## About me
 

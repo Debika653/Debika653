@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch public contributions and draw the garden
+      - name: Fetch yearly contributions and render animated gardens
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PROFILE_LOGIN: Debika653
         shell: bash
         run: |
@@ -33,97 +33,179 @@ jobs:
           from pathlib import Path
           import json
           import os
+          import re
           import urllib.request
 
-          def render(days, start, end):
-              """Render actual daily counts from the GitHub contribution calendar."""
-              days = {d: max(0, int(n)) for d, n in days.items() if start <= d <= end}
-              dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
-              counts = [days.get(d, 0) for d in dates]
+          START_YEAR = 2026
+
+          def render_year(days, year, today):
+              """Render an animated SVG Contribution Garden for a full calendar year."""
+              jan1 = date(year, 1, 1)
+              dec31 = date(year, 12, 31)
+              all_dates = [jan1 + timedelta(days=i) for i in range((dec31 - jan1).days + 1)]
+
+              # Only count dates up to `today`; future dates stay uncounted.
+              active_days_map = {
+                  d: max(0, int(n))
+                  for d, n in days.items()
+                  if jan1 <= d <= dec31 and d <= today
+              }
+              counted_dates = [d for d in all_dates if d <= today]
+              counts = [active_days_map.get(d, 0) for d in counted_dates]
+
               total = sum(counts)
-              active = sum(n > 0 for n in counts)
+              active = sum(1 for n in counts if n > 0)
               peak = max(counts, default=0)
-              monthly = defaultdict(int)
-              for d in dates:
-                  monthly[(d.year, d.month)] += days.get(d, 0)
-              months = sorted(monthly)
+
+              monthly = {m: 0 for m in range(1, 13)}
+              for d in counted_dates:
+                  monthly[d.month] += active_days_map.get(d, 0)
               limit = max(monthly.values(), default=0)
-              parts = ['''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" role="img" aria-labelledby="title desc">
-          <title id="title">Debika Goswami — contribution garden</title>
-          <desc id="desc">GitHub contribution totals, monthly growth, and daily activity over the displayed date range.</desc>
-          <defs>
-          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1514"/><stop offset="1" stop-color="#16352D"/></linearGradient>
-          <linearGradient id="stem" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#326B57"/><stop offset="1" stop-color="#9CE0BD"/></linearGradient>
-          </defs>
-          <rect width="1000" height="650" rx="20" fill="url(#bg)"/>
-          <rect x="1" y="1" width="998" height="648" rx="20" fill="none" stroke="#35584B"/>
-          <g font-family="Arial, sans-serif">''']
+
+              is_current = (year == today.year)
+              subtitle = (
+                  f"01 Jan {year} – {today:%d %b %Y}  •  Current year (auto-updated daily)"
+                  if is_current
+                  else f"01 Jan {year} – 31 Dec {year}  •  Archived calendar year"
+              )
+
+              parts = [
+                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" role="img" aria-labelledby="title desc">',
+                  f'<title id="title">Debika Goswami — {year} contribution garden</title>',
+                  f'<desc id="desc">Animated GitHub contribution totals, monthly growth, and daily activity for {year}.</desc>',
+                  '<defs>',
+                  '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1514"/><stop offset="1" stop-color="#16352D"/></linearGradient>',
+                  '<linearGradient id="stem" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#326B57"/><stop offset="1" stop-color="#9CE0BD"/></linearGradient>',
+                  '<linearGradient id="goldStem" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8C6229"/><stop offset="0.55" stop-color="#E5B56F"/><stop offset="1" stop-color="#FFE4B5"/></linearGradient>',
+                  '<filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">',
+                  '<feGaussianBlur stdDeviation="2.5" result="blur"/>',
+                  '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>',
+                  '</filter>',
+                  '</defs>',
+                  '<rect width="1000" height="650" rx="20" fill="url(#bg)"/>',
+                  '<rect x="1" y="1" width="998" height="648" rx="20" fill="none" stroke="#35584B"/>',
+                  '<g font-family="\'Segoe UI\', Arial, sans-serif">'
+              ]
+
               def add(t):
                   parts.append(t)
+
               def tx(x, y, val, size=16, color="#E9E7D9", weight=400, anchor="start"):
                   add(f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{escape(str(val))}</text>')
 
-              tx(34, 42, "CONTRIBUTION GARDEN", 19, "#E5B56F", 700)
-              tx(34, 69, f"{start:%d %b %Y} – {end:%d %b %Y}  •  GitHub-visible activity", 14, "#B8CDBC")
-              for x, label, val in [(35, "Contributions", total), (350, "Active days", active), (665, "Highest daily count", peak)]:
+              tx(34, 42, f"CONTRIBUTION GARDEN • {year}", 19, "#E5B56F", 700)
+              tx(34, 69, subtitle, 14, "#B8CDBC")
+
+              for x, label, val in [
+                  (35, "Contributions", total),
+                  (350, "Active days", active),
+                  (665, "Highest daily count", peak),
+              ]:
                   add(f'<rect x="{x}" y="88" width="300" height="79" rx="12" fill="#122B25" stroke="#31564A"/>')
                   tx(x + 17, 113, label, 14, "#A8CFB6")
                   tx(x + 17, 149, f"{val:,}", 31, "#E9E7D9", 700)
+
               tx(35, 202, "Monthly growth", 19, "#E9E7D9", 700)
-              tx(965, 202, "Stem height = contributions that month", 13, "#A8CFB6", anchor="end")
+              tx(965, 202, "Stem height = contributions that month (gold = peak)", 13, "#A8CFB6", anchor="end")
+
               for yy in (260, 302, 344, 386):
                   add(f'<line x1="35" y1="{yy}" x2="965" y2="{yy}" stroke="#34554A" stroke-opacity=".5"/>')
-              for i, ym in enumerate(months):
-                  n = monthly[ym]
-                  cx = 35 + (i + .5) * (930 / len(months))
-                  h = 120 * n / max(1, limit)
+
+              for i, month_num in enumerate(range(1, 13)):
+                  n = monthly[month_num]
+                  cx = 35 + (i + 0.5) * (930 / 12)
+                  h = (120 * n / limit) if limit > 0 else 0
                   yy = 386 - h
-                  if n:
-                      col = "#E5B56F" if n == limit else "url(#stem)"
-                      add(f'<rect x="{cx-10:.1f}" y="{yy:.1f}" width="20" height="{h:.1f}" rx="7" fill="{col}"/>')
+                  delay = 0.12 + i * 0.06
+                  if n > 0:
+                      is_peak_month = (n == limit and limit > 0)
+                      col = "url(#goldStem)" if is_peak_month else "url(#stem)"
+                      flt = ' filter="url(#softGlow)"' if is_peak_month else ''
+                      add(
+                          f'<rect x="{cx-10:.1f}" y="386" width="20" height="0" rx="7" fill="{col}"{flt}>'
+                          f'<animate attributeName="y" from="386" to="{yy:.1f}" dur="0.85s" begin="{delay:.2f}s" fill="freeze" calcMode="spline" keySplines="0.4 0 0.2 1"/>'
+                          f'<animate attributeName="height" from="0" to="{h:.1f}" dur="0.85s" begin="{delay:.2f}s" fill="freeze" calcMode="spline" keySplines="0.4 0 0.2 1"/>'
+                          f'</rect>'
+                      )
                       if h >= 25:
-                          add(f'<path d="M{cx:.1f} {yy+13:.1f} q-18 -9 -22 7 q15 5 22 -7 M{cx:.1f} {yy+21:.1f} q18 -9 22 7 q-15 5 -22 -7" fill="#75BA8C"/>')
-                      tx(round(cx, 1), round(yy - 8, 1), n, 13, "#F4E5C5", 700, "middle")
+                          leaf_col = "#E5B56F" if is_peak_month else "#75BA8C"
+                          sway_dur = 3.4 + (i % 3) * 0.6
+                          add(
+                              f'<g opacity="0">'
+                              f'<animate attributeName="opacity" from="0" to="1" dur="0.4s" begin="{delay + 0.55:.2f}s" fill="freeze"/>'
+                              f'<g>'
+                              f'<animateTransform attributeName="transform" type="rotate" values="-3 {cx:.1f} {yy+17:.1f};3 {cx:.1f} {yy+17:.1f};-3 {cx:.1f} {yy+17:.1f}" dur="{sway_dur:.1f}s" begin="{delay + 0.7:.2f}s" repeatCount="indefinite"/>'
+                              f'<path d="M{cx:.1f} {yy+13:.1f} q-18 -9 -22 7 q15 5 22 -7 M{cx:.1f} {yy+21:.1f} q18 -9 22 7 q-15 5 -22 -7" fill="{leaf_col}"/>'
+                              f'</g></g>'
+                          )
+                      label_col = "#FFE4B5" if is_peak_month else "#F4E5C5"
+                      add(
+                          f'<text x="{round(cx, 1)}" y="{round(yy - 8, 1)}" fill="{label_col}" font-size="13" font-weight="700" text-anchor="middle" opacity="0">'
+                          f'{n}<animate attributeName="opacity" from="0" to="1" dur="0.4s" begin="{delay + 0.55:.2f}s" fill="freeze"/></text>'
+                      )
                   else:
                       add(f'<circle cx="{cx:.1f}" cy="383" r="3" fill="#55796B"/>')
                       tx(round(cx, 1), 372, 0, 12, "#A8CFB6", anchor="middle")
-                  m = date(ym[0], ym[1], 1)
-                  tx(round(cx, 1), 408, m.strftime("%b"), 12, "#C4CFBD", anchor="middle")
-              tx(35, 449, "Daily growth trail", 19, "#E9E7D9", 700)
-              tx(965, 449, "Every square represents one day", 13, "#A8CFB6", anchor="end")
+                  m_date = date(year, month_num, 1)
+                  tx(round(cx, 1), 408, m_date.strftime("%b"), 12, "#C4CFBD", anchor="middle")
 
-              # Align the 365-day grid by week, with Sunday in the first row.
-              first = start - timedelta(days=(start.weekday() + 1) % 7)
-              last_week = (end - first).days // 7
-              step = 15.8
-              grid_w = (last_week + 1) * step
-              gx = (1000-grid_w)/2
-              gy = 473
+              tx(35, 449, "Daily growth trail", 19, "#E9E7D9", 700)
+              tx(965, 449, f"Jan 1 – Dec 31, {year} • Every square = 1 day", 13, "#A8CFB6", anchor="end")
+
+              # Align full calendar year grid by week, with Sunday in the first row.
+              first = jan1 - timedelta(days=(jan1.weekday() + 1) % 7)
+              last_week = (dec31 - first).days // 7
+              num_cols = last_week + 1
+              step = min(16.8, 930.0 / num_cols)
+              cell_size = max(11.0, step - 3.0)
+              grid_w = num_cols * step
+              gx = (1000.0 - grid_w) / 2.0
+              gy = 473.0
+
               palette = ["#20382F", "#326B57", "#4B9877", "#8ED8B6", "#E5B56F"]
-              for d in dates:
-                  n = days.get(d, 0)
-                  k = (d-first).days
+              future_color = "#132620"
+
+              for d in all_dates:
+                  k = (d - first).days
                   week, row = divmod(k, 7)
-                  if n == 0: level = 0
-                  elif n == peak: level = 4
-                  else: level = min(3, 1 + int(3 * n / max(1, peak)))
                   x = gx + week * step
                   y = gy + row * step
-                  add(f'<rect x="{x:.1f}" y="{y:.1f}" width="12.8" height="12.8" rx="3" fill="{palette[level]}"><title>{d.isoformat()}: {n} contributions</title></rect>')
-              tx(35, 615, "Source: GitHub contribution calendar", 12, "#B8CDBC")
+                  if d > today:
+                      add(
+                          f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell_size:.1f}" height="{cell_size:.1f}" rx="3" fill="{future_color}" stroke="#20382F" stroke-width="0.6">'
+                          f'<title>{d.isoformat()}: Upcoming</title></rect>'
+                      )
+                      continue
+
+                  n = active_days_map.get(d, 0)
+                  if n == 0:
+                      add(
+                          f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell_size:.1f}" height="{cell_size:.1f}" rx="3" fill="{palette[0]}">'
+                          f'<title>{d.isoformat()}: 0 contributions</title></rect>'
+                      )
+                  else:
+                      if n == peak and peak > 0:
+                          level = 4
+                      else:
+                          level = min(3, 1 + int(3 * n / max(1, peak)))
+                      pulse_dur = 3.2 + ((week + row) % 5) * 0.35
+                      pulse_begin = ((week % 7) * 0.2)
+                      flt = ' filter="url(#softGlow)"' if level == 4 else ''
+                      add(
+                          f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell_size:.1f}" height="{cell_size:.1f}" rx="3" fill="{palette[level]}"{flt}>'
+                          f'<animate attributeName="opacity" values="0.78;1;0.78" dur="{pulse_dur:.2f}s" begin="{pulse_begin:.2f}s" repeatCount="indefinite"/>'
+                          f'<title>{d.isoformat()}: {n} contribution{"s" if n != 1 else ""}</title></rect>'
+                      )
+
+              tx(35, 615, "Source: GitHub GraphQL API (real calendar-year data)", 12, "#B8CDBC")
               tx(733, 615, "Less", 12, "#B8CDBC", anchor="end")
-              for i,c in enumerate(palette):
+              for i, c in enumerate(palette):
                   add(f'<rect x="{746+i*26}" y="602" width="19" height="15" rx="3" fill="{c}"/>')
               tx(881, 615, "More", 12, "#B8CDBC")
               add('</g></svg>')
               return '\n'.join(parts)
 
-          def main():
-              token = os.environ["GH_TOKEN"]
-              login = os.environ["PROFILE_LOGIN"]
-              now = datetime.now(timezone.utc)
-              end = now.date()
-              start = end - timedelta(days=364)
+          def fetch_year(token, login, year):
               query = """
               query($login: String!, $from: DateTime!, $to: DateTime!) {
                 user(login: $login) {
@@ -137,24 +219,86 @@ jobs:
                 }
               }
               """
-              variables = {"login": login, "from": start.isoformat()+"T00:00:00Z",
-                           "to": now.isoformat().replace("+00:00", "Z")}
+              variables = {
+                  "login": login,
+                  "from": f"{year}-01-01T00:00:00Z",
+                  "to": f"{year}-12-31T23:59:59Z",
+              }
               req = urllib.request.Request(
                   "https://api.github.com/graphql",
                   data=json.dumps({"query": query, "variables": variables}).encode(),
-                  headers={"Authorization": "Bearer "+token, "Content-Type": "application/json",
-                           "User-Agent": "Emerald-Atlas-GitHub-Profile"},
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                      "User-Agent": "Emerald-Atlas-GitHub-Profile",
+                  },
               )
               with urllib.request.urlopen(req, timeout=45) as res:
                   result = json.load(res)
               if result.get("errors") or not result.get("data", {}).get("user"):
-                  raise RuntimeError("GitHub did not return the contribution calendar; existing graphic preserved.")
+                  raise RuntimeError(f"GraphQL error for {year}: {result.get('errors')}")
               weeks = result["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
-              days = {date.fromisoformat(day["date"]): day["contributionCount"]
-                      for week in weeks for day in week["contributionDays"]}
-              if not days:
-                  raise RuntimeError("No calendar days returned; existing graphic preserved.")
-              Path("contribution-garden.svg").write_text(render(days, start, end), encoding="utf-8")
+              return {
+                  date.fromisoformat(day["date"]): day["contributionCount"]
+                  for week in weeks
+                  for day in week["contributionDays"]
+              }
+
+          def update_readme_years(years, current_year):
+              readme_path = Path("README.md")
+              if not readme_path.exists():
+                  return
+              content = readme_path.read_text(encoding="utf-8")
+              marker_re = re.compile(
+                  r"<!-- CONTRIBUTION_YEARS_START -->.*?<!-- CONTRIBUTION_YEARS_END -->",
+                  re.DOTALL,
+              )
+              if not marker_re.search(content):
+                  return
+
+              prev_years = sorted([y for y in years if y < current_year], reverse=True)
+              nav_links = [f"<b>{current_year} (Current)</b>"] + [
+                  f'<a href="./contribution-garden-{y}.svg">{y}</a>' for y in prev_years
+              ]
+              lines = [
+                  "<!-- CONTRIBUTION_YEARS_START -->",
+                  f'<p align="center"><sub>Calendar Year: {" · ".join(nav_links)}</sub></p>',
+              ]
+              for y in prev_years:
+                  lines.extend([
+                      "<details>",
+                      f"<summary>📅 {y} Contribution Garden (Archive)</summary>",
+                      "",
+                      f'<p align="center"><a href="https://github.com/Debika653?tab=overview&amp;from={y}-01-01&amp;to={y}-12-31"><img src="./contribution-garden-{y}.svg" width="100%" alt="{y} Contribution garden"></a></p>',
+                      "",
+                      "</details>",
+                  ])
+              lines.append("<!-- CONTRIBUTION_YEARS_END -->")
+              updated = marker_re.sub("\n".join(lines), content)
+              if updated != content:
+                  readme_path.write_text(updated, encoding="utf-8")
+
+          def main():
+              token = os.environ["GH_TOKEN"]
+              login = os.environ["PROFILE_LOGIN"]
+              today = datetime.now(timezone.utc).date()
+              current_year = today.year
+              years = list(range(START_YEAR, current_year + 1))
+
+              for year in years:
+                  out_path = Path(f"contribution-garden-{year}.svg")
+                  try:
+                      days = fetch_year(token, login, year)
+                      svg = render_year(days, year, today)
+                      out_path.write_text(svg, encoding="utf-8")
+                      if year == current_year:
+                          Path("contribution-garden.svg").write_text(svg, encoding="utf-8")
+                      print(f"Updated contribution-garden-{year}.svg")
+                  except Exception as exc:
+                      # Preserve last successful asset on API failure
+                      print(f"Warning: could not refresh {year} ({exc}); preserving existing asset.")
+
+              update_readme_years(years, current_year)
 
           if __name__ == "__main__":
               main()
@@ -163,7 +307,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add contribution-garden.svg
+          git add contribution-garden*.svg README.md
           if ! git diff --cached --quiet; then
             git commit -m "Refresh contribution garden"
             git push
