@@ -1,0 +1,170 @@
+name: Update contribution garden
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * *'
+  push:
+    paths:
+      - '.github/workflows/update-activity.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: contribution-garden
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch public contributions and draw the garden
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROFILE_LOGIN: Debika653
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from collections import defaultdict
+          from datetime import datetime, date, timedelta, timezone
+          from html import escape
+          from pathlib import Path
+          import json
+          import os
+          import urllib.request
+
+          def render(days, start, end):
+              """Render actual daily counts from the GitHub contribution calendar."""
+              days = {d: max(0, int(n)) for d, n in days.items() if start <= d <= end}
+              dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+              counts = [days.get(d, 0) for d in dates]
+              total = sum(counts)
+              active = sum(n > 0 for n in counts)
+              peak = max(counts, default=0)
+              monthly = defaultdict(int)
+              for d in dates:
+                  monthly[(d.year, d.month)] += days.get(d, 0)
+              months = sorted(monthly)
+              limit = max(monthly.values(), default=0)
+              parts = ['''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" role="img" aria-labelledby="title desc">
+          <title id="title">Debika Goswami — contribution garden</title>
+          <desc id="desc">GitHub contribution totals, monthly growth, and daily activity over the displayed date range.</desc>
+          <defs>
+          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1514"/><stop offset="1" stop-color="#16352D"/></linearGradient>
+          <linearGradient id="stem" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#326B57"/><stop offset="1" stop-color="#9CE0BD"/></linearGradient>
+          </defs>
+          <rect width="1000" height="650" rx="20" fill="url(#bg)"/>
+          <rect x="1" y="1" width="998" height="648" rx="20" fill="none" stroke="#35584B"/>
+          <g font-family="Arial, sans-serif">''']
+              def add(t):
+                  parts.append(t)
+              def tx(x, y, val, size=16, color="#E9E7D9", weight=400, anchor="start"):
+                  add(f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{escape(str(val))}</text>')
+
+              tx(34, 42, "CONTRIBUTION GARDEN", 19, "#E5B56F", 700)
+              tx(34, 69, f"{start:%d %b %Y} – {end:%d %b %Y}  •  GitHub-visible activity", 14, "#B8CDBC")
+              for x, label, val in [(35, "Contributions", total), (350, "Active days", active), (665, "Highest daily count", peak)]:
+                  add(f'<rect x="{x}" y="88" width="300" height="79" rx="12" fill="#122B25" stroke="#31564A"/>')
+                  tx(x + 17, 113, label, 14, "#A8CFB6")
+                  tx(x + 17, 149, f"{val:,}", 31, "#E9E7D9", 700)
+              tx(35, 202, "Monthly growth", 19, "#E9E7D9", 700)
+              tx(965, 202, "Stem height = contributions that month", 13, "#A8CFB6", anchor="end")
+              for yy in (260, 302, 344, 386):
+                  add(f'<line x1="35" y1="{yy}" x2="965" y2="{yy}" stroke="#34554A" stroke-opacity=".5"/>')
+              for i, ym in enumerate(months):
+                  n = monthly[ym]
+                  cx = 35 + (i + .5) * (930 / len(months))
+                  h = 120 * n / max(1, limit)
+                  yy = 386 - h
+                  if n:
+                      col = "#E5B56F" if n == limit else "url(#stem)"
+                      add(f'<rect x="{cx-10:.1f}" y="{yy:.1f}" width="20" height="{h:.1f}" rx="7" fill="{col}"/>')
+                      if h >= 25:
+                          add(f'<path d="M{cx:.1f} {yy+13:.1f} q-18 -9 -22 7 q15 5 22 -7 M{cx:.1f} {yy+21:.1f} q18 -9 22 7 q-15 5 -22 -7" fill="#75BA8C"/>')
+                      tx(round(cx, 1), round(yy - 8, 1), n, 13, "#F4E5C5", 700, "middle")
+                  else:
+                      add(f'<circle cx="{cx:.1f}" cy="383" r="3" fill="#55796B"/>')
+                      tx(round(cx, 1), 372, 0, 12, "#A8CFB6", anchor="middle")
+                  m = date(ym[0], ym[1], 1)
+                  tx(round(cx, 1), 408, m.strftime("%b"), 12, "#C4CFBD", anchor="middle")
+              tx(35, 449, "Daily growth trail", 19, "#E9E7D9", 700)
+              tx(965, 449, "Every square represents one day", 13, "#A8CFB6", anchor="end")
+
+              # Align the 365-day grid by week, with Sunday in the first row.
+              first = start - timedelta(days=(start.weekday() + 1) % 7)
+              last_week = (end - first).days // 7
+              step = 15.8
+              grid_w = (last_week + 1) * step
+              gx = (1000-grid_w)/2
+              gy = 473
+              palette = ["#20382F", "#326B57", "#4B9877", "#8ED8B6", "#E5B56F"]
+              for d in dates:
+                  n = days.get(d, 0)
+                  k = (d-first).days
+                  week, row = divmod(k, 7)
+                  if n == 0: level = 0
+                  elif n == peak: level = 4
+                  else: level = min(3, 1 + int(3 * n / max(1, peak)))
+                  x = gx + week * step
+                  y = gy + row * step
+                  add(f'<rect x="{x:.1f}" y="{y:.1f}" width="12.8" height="12.8" rx="3" fill="{palette[level]}"><title>{d.isoformat()}: {n} contributions</title></rect>')
+              tx(35, 615, "Source: GitHub contribution calendar", 12, "#B8CDBC")
+              tx(733, 615, "Less", 12, "#B8CDBC", anchor="end")
+              for i,c in enumerate(palette):
+                  add(f'<rect x="{746+i*26}" y="602" width="19" height="15" rx="3" fill="{c}"/>')
+              tx(881, 615, "More", 12, "#B8CDBC")
+              add('</g></svg>')
+              return '\n'.join(parts)
+
+          def main():
+              token = os.environ["GH_TOKEN"]
+              login = os.environ["PROFILE_LOGIN"]
+              now = datetime.now(timezone.utc)
+              end = now.date()
+              start = end - timedelta(days=364)
+              query = """
+              query($login: String!, $from: DateTime!, $to: DateTime!) {
+                user(login: $login) {
+                  contributionsCollection(from: $from, to: $to) {
+                    contributionCalendar {
+                      weeks {
+                        contributionDays { date contributionCount }
+                      }
+                    }
+                  }
+                }
+              }
+              """
+              variables = {"login": login, "from": start.isoformat()+"T00:00:00Z",
+                           "to": now.isoformat().replace("+00:00", "Z")}
+              req = urllib.request.Request(
+                  "https://api.github.com/graphql",
+                  data=json.dumps({"query": query, "variables": variables}).encode(),
+                  headers={"Authorization": "Bearer "+token, "Content-Type": "application/json",
+                           "User-Agent": "Emerald-Atlas-GitHub-Profile"},
+              )
+              with urllib.request.urlopen(req, timeout=45) as res:
+                  result = json.load(res)
+              if result.get("errors") or not result.get("data", {}).get("user"):
+                  raise RuntimeError("GitHub did not return the contribution calendar; existing graphic preserved.")
+              weeks = result["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
+              days = {date.fromisoformat(day["date"]): day["contributionCount"]
+                      for week in weeks for day in week["contributionDays"]}
+              if not days:
+                  raise RuntimeError("No calendar days returned; existing graphic preserved.")
+              Path("contribution-garden.svg").write_text(render(days, start, end), encoding="utf-8")
+
+          if __name__ == "__main__":
+              main()
+          PY
+      - name: Save updated artwork
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add contribution-garden.svg
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh contribution garden"
+            git push
+          fi

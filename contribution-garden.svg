@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 350" role="img" aria-labelledby="title desc">
+<title id="title">Contribution garden — first refresh pending</title><desc id="desc">No contribution statistics have been generated yet.</desc>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop offset="0" stop-color="#0B1514"/><stop offset="1" stop-color="#14342C"/></linearGradient></defs>
+<rect width="1000" height="350" rx="20" fill="url(#bg)"/>
+<rect x="1" y="1" width="998" height="348" rx="20" fill="none" stroke="#35584B"/>
+<g fill="none" stroke="#4D8772" stroke-width="3" opacity=".62">
+<path d="M790 300 Q745 230 826 112 Q860 59 849 32 M797 234 Q731 178 693 202 Q720 252 797 234 M828 147 Q898 102 935 129 Q897 173 828 147 M813 179 Q746 111 716 132 Q746 181 813 179 M847 82 Q906 34 929 58 Q904 93 847 82"/>
+<path d="M866 310 Q852 248 925 204 M883 270 Q931 252 950 265 Q932 293 883 270 M907 226 Q873 186 855 194 Q865 224 907 226"/>
+</g>
+<g font-family="Arial, sans-serif">
+<text x="38" y="53" font-size="18" fill="#E5B56F" letter-spacing="3">CONTRIBUTION GARDEN</text>
+<text x="38" y="123" font-size="40" font-weight="700" fill="#E9E7D9">Ready to grow.</text>
+<text x="38" y="166" font-size="22" fill="#ACE5D2">Your real GitHub activity will appear after</text>
+<text x="38" y="194" font-size="22" fill="#ACE5D2">the first successful refresh.</text>
+<text x="38" y="279" font-size="15" fill="#C4CFBD">First refresh pending • No sample statistics shown</text>
+</g>
+</svg>
